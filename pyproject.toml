@@ -1,14 +1,33 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "maggie"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "Mesh-Agnostic Graphics for Group-wise Iteration and Evolution"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ben Whewell" }]
+keywords = [
+    "neutron transport", "neutron diffusion", "multigroup", "scalar flux",
+    "reaction rates", "visualization", "nuclear engineering",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
 dependencies = [
     "PySide6>=6.5",
     "matplotlib>=3.7",
@@ -21,6 +40,11 @@ dev = [
     "pytest>=7.0",
     "pytest-qt>=4.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/bwhewe-13/maggie"
+Issues = "https://github.com/bwhewe-13/maggie/issues"
+Releases = "https://github.com/bwhewe-13/maggie/releases"
 
 [project.scripts]
 maggie = "maggie.app:main"
