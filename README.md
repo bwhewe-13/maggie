@@ -1,16 +1,27 @@
 # MAGGIE
 Mesh-Agnostic Graphics for Group-wise Iteration and Evolution
 
-A PySide6 application for loading and visualizing neutron flux data.
+Load and plot multigroup neutron flux, and the scattering and fission rate
+densities computed from it, from transport and diffusion codes. MAGGIE
+currently reads output from ants, discrete1 and NeutronDiffusion, plus any
+code that saves plain arrays.
 
-> **Status:** being rewritten on the `rewrite-loaders` branch. Static
-> viewing of ants, discrete1 and NeutronDiffusion output is in place; live
-> viewing of running solvers comes next. See [Roadmap](#roadmap).
+## Install
+
+```bash
+pip install maggie
+```
+
+MAGGIE needs Python 3.11-3.14. Standalone executables that need no Python
+are attached to each [GitHub Release](https://github.com/bwhewe-13/maggie/releases)
+(see Download below).
+
+Start the viewer with `maggie` (or `python -m maggie`).
 
 ## Roadmap
 
 1. **ants, discrete1, NeutronDiffusion - static.** Load screen, viewer tabs
-   for flux and scattering/fission rate densities. *(this branch)*
+   for flux and scattering/fission rate densities. *(done)*
 2. **ants, discrete1, NeutronDiffusion - live.** Watch a running solver and
    update the plots as time steps / iterations arrive.
 3. **Other transport codes.** MC/DC, OpenMC, OpenMOC and OpenSN readers will
@@ -85,12 +96,31 @@ Coords are bin edges (length n+1) or centres (length n). Dim names:
 `x y z r theta phi cell region group group_out time angle moment mu azi polar`
 (`I`, `G`, `T` and other short forms are accepted).
 
+### Plotting from scripts and notebooks
+
+`maggie.plot` draws the viewer's plots with matplotlib alone (no Qt window),
+for notebooks or saving figures:
+
+```python
+import maggie
+from maggie.plot import plot
+
+flux = maggie.load("flux.npy", preset="ants", layout="1D time-dependent")
+ax = plot(flux)                                  # last step, summed over groups
+plot(flux, group=3, step=0, log=True)            # one group, first step
+plot(flux, kind="spectrum", at={"x": 500})       # energy spectrum at cell 500
+plot({"ants": flux, "discrete1": other})         # overlay runs
+ax.figure.savefig("flux.png")
+```
+
+Two spatial axes give a colour map; for 3-D pick the plane and slice with
+`plane=("x", "z"), at={"y": 10}`.
+
 ## Download
 
 Prebuilt executables for Windows, macOS, and Linux are attached to each
 [GitHub Release](https://github.com/bwhewe-13/maggie/releases) (no Python
-install needed). Releases are built automatically when a `v*` tag is pushed;
-bump `version` in `pyproject.toml` to match when tagging.
+install needed).
 
 - **Windows**: unzip and run `maggie.exe`. SmartScreen may warn because the
   exe is unsigned — click "More info" → "Run anyway".
@@ -103,19 +133,26 @@ bump `version` in `pyproject.toml` to match when tagging.
 The single-file executables self-extract on launch, so the first start takes a
 few seconds.
 
-## Install
+## Development
 
 ```bash
-pip install -e .            # runtime deps (PySide6, matplotlib, numpy, h5py)
+git clone https://github.com/bwhewe-13/maggie.git && cd maggie
 pip install -e ".[dev]"     # plus pytest, pytest-qt
+pytest                      # headless; GUI tests run offscreen
 ```
 
-## Run
+### Releasing
 
-```bash
-maggie              # installed console script (after pip install -e .)
-python -m maggie    # run as a module
-```
+1. Set `version` in `pyproject.toml` (e.g. `0.2.1`) and merge to `main`.
+2. Optional dry run: run the **Release** workflow by hand (Actions > Release
+   > Run workflow). It builds the package and tests the installed wheel but
+   publishes nothing.
+3. Tag and push: `git tag v0.2.1 && git push origin v0.2.1`. The workflow
+   checks the tag matches the version, runs the tests, tests the built wheel,
+   publishes to PyPI and attaches executables to a GitHub Release.
+
+Publishing uses PyPI trusted publishing: on pypi.org the project has a
+publisher for this repository, workflow `release.yml`, environment `pypi`.
 
 ## Layout
 
@@ -134,6 +171,7 @@ src/maggie/
   gui/load_window.py  screen 1: files, cross sections, discretizations
   gui/viewer_window.py screen 2: one tab per quantity
   gui/field_view.py   controls + matplotlib plot used by each tab
+  plot.py             matplotlib plots without Qt (used by the viewer tabs)
   app.py              command line, window controller (main())
 ```
 
@@ -143,9 +181,3 @@ src/maggie/
   it with `@register`, and import it in `io/readers/__init__.py`. Implement
   `sniff` (0-100 confidence), `entries` (metadata only), and `read` (-> `Field`).
 - **New bare-array code**: add its layouts to `PRESETS` in `io/presets.py`.
-
-## Test
-
-```bash
-pytest          # model + reader tests run headless (no display)
-```
