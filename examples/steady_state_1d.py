@@ -2,16 +2,12 @@
 
 Builds a synthetic ``phi(x, g)`` on a slab of width ``L`` for ``G`` energy
 groups: a sine fundamental mode plus a group-dependent Gaussian bump whose
-centre migrates with energy. The flux is stored in MAGGIE's canonical
-``(I, G)`` order (I = spatial cell, G = energy group), so load it in the GUI as
-the "1D - Scalar Flux" type with the ``I x G`` dimension ordering.
+centre migrates with energy. The flux is written as a self-describing MAGGIE
+file with dims ``(x, group)`` plus the spatial centres and energy group edges,
+so MAGGIE loads it with no further input:
 
-Alongside the flux it writes the energy grids (group boundaries and centres) and
-the spatial grid. Choose the output layout with ``--format``:
-
-    python examples/steady_state_1d.py out.npz            # single .npz
-    python examples/steady_state_1d.py out.h5             # single HDF5 file
-    python examples/steady_state_1d.py out_dir --format npy  # one .npy per array
+    python examples/steady_state_1d.py out.npz   # MAGGIE schema, npz
+    python examples/steady_state_1d.py out.h5    # MAGGIE schema, HDF5
 
 Run with ``--help`` for the full list of options.
 """
@@ -23,7 +19,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
-from maggie.io.arrays import save_arrays
+from maggie.io import write_flux
 
 
 def group_flux(x, g, L=10.0, G=6, sigma=0.8, A=0.75):
@@ -75,25 +71,19 @@ def build_dataset(cells: int = 100, L: float = 10.0, G: int = 6) -> Dict[str, np
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "output", help="output file (.npz/.h5/.hdf5) or directory (for --format npy)"
-    )
-    parser.add_argument(
-        "--format",
-        choices=("npz", "h5", "npy"),
-        default=None,
-        help="output format; inferred from the output extension when omitted",
-    )
+    parser.add_argument("output", help="output file (.npz or .h5/.hdf5)")
     parser.add_argument("--groups", type=int, default=6, help="number of energy groups G")
     parser.add_argument("--cells", type=int, default=100, help="number of spatial cells I")
     parser.add_argument("--length", type=float, default=10.0, help="slab width L (cm)")
     args = parser.parse_args(argv)
 
     data = build_dataset(cells=args.cells, L=args.length, G=args.groups)
-    written = save_arrays(args.output, data, fmt=args.format)
-    print(f"flux {data['flux'].shape} (I, G) written to:")
-    for path in written:
-        print(f"  {path}")
+    path = write_flux(
+        args.output, data["flux"], dims=("x", "group"),
+        x=data["x_grid"], group=data["energy_edges"],
+        attrs={"code": "manufactured", "units": {"group": "eV", "x": "cm"}},
+    )
+    print(f"flux {data['flux'].shape} (x, group) written to {path}")
 
 
 if __name__ == "__main__":

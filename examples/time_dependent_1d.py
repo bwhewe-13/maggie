@@ -2,17 +2,13 @@
 
 Builds a synthetic ``phi(x, g, t)`` on a slab of width ``L``: the steady bump of
 ``steady_state_1d`` is set in motion, with each group's Gaussian sloshing at its
-own frequency on top of a global "power breathing" transient. The flux is stored
-in MAGGIE's canonical ``(I, G, T)`` order (I = spatial cell, G = energy group,
-T = time step), so load it in the GUI as the "1D - Time Dependent Scalar Flux"
-type with the ``I x G x T`` dimension ordering.
+own frequency on top of a global "power breathing" transient. The flux is written as a
+self-describing MAGGIE file with dims ``(x, group, time)`` plus the spatial
+centres, energy group edges and step times, so MAGGIE loads it with no
+further input:
 
-Alongside the flux it writes the energy grids (group boundaries and centres) and
-the spatial and time grids. Choose the output layout with ``--format``:
-
-    python examples/time_dependent_1d.py out.npz            # single .npz
-    python examples/time_dependent_1d.py out.h5             # single HDF5 file
-    python examples/time_dependent_1d.py out_dir --format npy  # one .npy per array
+    python examples/time_dependent_1d.py out.npz   # MAGGIE schema, npz
+    python examples/time_dependent_1d.py out.h5    # MAGGIE schema, HDF5
 
 Run with ``--help`` for the full list of options.
 """
@@ -24,7 +20,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
-from maggie.io.arrays import save_arrays
+from maggie.io import write_flux
 
 
 def phi(x, g, t, L=10.0, G=6, sigma=0.8, A=0.75, eps=0.4, T=5.0, d=1.0, omega0=2.0):
@@ -87,15 +83,7 @@ def build_dataset(
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "output", help="output file (.npz/.h5/.hdf5) or directory (for --format npy)"
-    )
-    parser.add_argument(
-        "--format",
-        choices=("npz", "h5", "npy"),
-        default=None,
-        help="output format; inferred from the output extension when omitted",
-    )
+    parser.add_argument("output", help="output file (.npz or .h5/.hdf5)")
     parser.add_argument("--groups", type=int, default=6, help="number of energy groups G")
     parser.add_argument("--cells", type=int, default=100, help="number of spatial cells I")
     parser.add_argument("--steps", type=int, default=50, help="number of time steps T")
@@ -106,10 +94,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     data = build_dataset(
         cells=args.cells, steps=args.steps, L=args.length, G=args.groups, T=args.time
     )
-    written = save_arrays(args.output, data, fmt=args.format)
-    print(f"flux {data['flux'].shape} (I, G, T) written to:")
-    for path in written:
-        print(f"  {path}")
+    path = write_flux(
+        args.output, data["flux"], dims=("x", "group", "time"),
+        x=data["x_grid"], group=data["energy_edges"], time=data["t_grid"],
+        attrs={"code": "manufactured", "units": {"group": "eV", "x": "cm", "time": "s"}},
+    )
+    print(f"flux {data['flux'].shape} (x, group, time) written to {path}")
 
 
 if __name__ == "__main__":
