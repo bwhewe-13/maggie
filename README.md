@@ -13,9 +13,8 @@ A PySide6 application for loading and visualizing neutron flux data.
    for flux and scattering/fission rate densities. *(this branch)*
 2. **ants, discrete1, NeutronDiffusion - live.** Watch a running solver and
    update the plots as time steps / iterations arrive.
-3. **Other transport codes.** MC/DC, OpenMC, OpenMOC and OpenSN readers are
-   kept on the `other-transport-codes` branch (one commit on top of this
-   one) and will be brought back once steps 1-2 are settled.
+3. **Other transport codes.** MC/DC, OpenMC, OpenMOC and OpenSN readers will
+   be added once steps 1-2 are settled.
 
 ## Using the app
 
