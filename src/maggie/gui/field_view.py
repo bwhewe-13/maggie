@@ -15,14 +15,13 @@ from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
-import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
-from matplotlib.colors import LogNorm
 from matplotlib.figure import Figure
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget,
 )
 
+from maggie import plot as MP
 from maggie.core import dims as D
 from maggie.core import views as V
 from maggie.core.field import Field
@@ -227,107 +226,31 @@ class FieldView(QWidget):
         self.note.setText("   ".join(notes))
         self.canvas.draw_idle()
 
-    def _title(self, sel: V.Selection, ref: Field, spectrum: bool = False) -> str:
-        parts = [self.quantity]
-        if not spectrum:
-            parts.append("all groups" if sel.group is V.SUM else V.group_label(ref, sel.group))
-        if D.TIME in self.sliders:
-            parts.append(V.time_label(ref, self.sliders[D.TIME].value()).split("  (")[0])
-        return ", ".join(parts)
-
     def _held_range(self, sel: V.Selection, spectrum: bool = False):
         if not (self.hold_check.isChecked() and D.TIME in self.sliders):
             return None
         keep = None if spectrum else self.plotted_dims()
-        values = [V.over_time(f, sel, spectrum=spectrum, keep=keep).values
-                  for _, f in self.shown()]
-        return V.value_range(np.concatenate([v.ravel() for v in values]),
+        return MP.held_range(self.shown(), sel, keep=keep, spectrum=spectrum,
                              log=self.log_check.isChecked())
 
     def _draw_lines(self, ax, notes: List[str]) -> None:
-        sel = self.selection()
-        ref = self.reference()
         shown = self.shown()
         hidden = len(self.fields) - len(shown)
         if self.dataset_combo.currentData() == ALL and hidden:
             notes.append(f"{hidden} dataset(s) hidden: different spatial axes or group count "
                          "(choose 'All groups (sum)' or pick one dataset).")
-        for i, (label, f) in enumerate(shown):
-            line = V.spatial_view(f, sel)
-            dim = line.dims[0]
-            x = line.centers(dim)
-            color = f"C{i % 10}"
-            ax.plot(x, line.values, marker="." if x.size <= 100 else None,
-                    color=color, label=label, linewidth=1.2)
-            if line.std is not None and self.std_check.isChecked():
-                ax.fill_between(x, line.values - line.std, line.values + line.std,
-                                color=color, alpha=0.2, linewidth=0)
-        dim = V.spatial_view(ref, sel).dims[0]
-        ax.set_xlabel(V.axis_label(ref, dim))
-        ax.set_ylabel(self.quantity)
-        if self.log_check.isChecked():
-            ax.set_yscale("log")
-        held = self._held_range(sel)
-        if held:
-            ax.set_ylim(*held)
-        ax.set_title(self._title(sel, ref))
-        ax.grid(True, alpha=0.3)
-        ax.legend(loc="best")
+        sel = self.selection()
+        MP.draw_lines(ax, shown, sel, self.quantity, std=self.std_check.isChecked(),
+                      log=self.log_check.isChecked(), ylim=self._held_range(sel))
 
     def _draw_map(self, ax) -> None:
         sel = self.selection()
         label, f = self.shown()[0]
-        plane = V.spatial_view(f, sel, keep=self.plotted_dims())
-        a, b = self.plotted_dims()
-        plane = plane.transpose(b, a)  # rows = vertical axis
-        xa = plane.edges(a) if plane.edges(a) is not None else plane.centers(a)
-        xb = plane.edges(b) if plane.edges(b) is not None else plane.centers(b)
-        shading = "flat" if (plane.edges(a) is not None and plane.edges(b) is not None) else "nearest"
-        if shading == "nearest":
-            xa, xb = plane.centers(a), plane.centers(b)
-        held = self._held_range(sel)
-        values = plane.values
-        if self.log_check.isChecked():
-            rng = held or V.value_range(values, log=True)
-            norm = LogNorm(*rng) if rng else None
-            mesh = ax.pcolormesh(xa, xb, np.where(values > 0, values, np.nan),
-                                 shading=shading, norm=norm, cmap="viridis")
-        else:
-            vmin, vmax = held if held else (None, None)
-            mesh = ax.pcolormesh(xa, xb, values, shading=shading, vmin=vmin, vmax=vmax,
-                                 cmap="viridis")
-        self.figure.colorbar(mesh, ax=ax, label=self.quantity)
-        ax.set_xlabel(V.axis_label(plane, a))
-        ax.set_ylabel(V.axis_label(plane, b))
-        ax.set_aspect("equal" if a in plane.coords and b in plane.coords else "auto")
-        ax.set_title(f"{label}: {self._title(sel, f)}")
+        MP.draw_map(ax, f, sel, self.plotted_dims(), self.quantity, label=label,
+                    log=self.log_check.isChecked(), vrange=self._held_range(sel))
 
     def _draw_spectrum(self, ax) -> None:
         sel = self.selection()
-        ref = self.reference()
-        log_x = False
-        for i, (label, f) in enumerate(self.shown()):
-            spec = V.spectrum_view(f, sel)
-            x, y, std, is_edges = V.spectrum_xy(spec)
-            color = f"C{i % 10}"
-            if is_edges:
-                ax.stairs(y, x, color=color, label=label, linewidth=1.2)
-                if std is not None and self.std_check.isChecked():
-                    ax.stairs(y + std, x, baseline=y - std, fill=True, color=color, alpha=0.2)
-                log_x = log_x or (x[0] > 0 and x[-1] / x[0] > 1e3)
-            else:
-                ax.plot(x, y, marker=".", color=color, label=label)
-        ax.set_xlabel(V.axis_label(ref, D.GROUP))
-        ax.set_ylabel(self.quantity)
-        if log_x:
-            ax.set_xscale("log")
-        if self.log_check.isChecked():
-            ax.set_yscale("log")
-        held = self._held_range(sel, spectrum=True)
-        if held:
-            ax.set_ylim(*held)
-        where = ", ".join(f"{d} = {ref.centers(d)[sel.index.get(d, 0)]:.4g}"
-                          for d in ref.spatial_dims)
-        ax.set_title(self._title(sel, ref, spectrum=True) + (f", {where}" if where else ""))
-        ax.grid(True, alpha=0.3, which="both")
-        ax.legend(loc="best")
+        MP.draw_spectrum(ax, self.shown(), sel, self.quantity, std=self.std_check.isChecked(),
+                         log=self.log_check.isChecked(),
+                         ylim=self._held_range(sel, spectrum=True))
